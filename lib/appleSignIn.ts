@@ -31,6 +31,42 @@ export async function appleSignInAvailable(): Promise<boolean> {
   }
 }
 
+/** True when the signed-in Supabase user has an Apple identity. */
+export async function isAppleUser(): Promise<boolean> {
+  const { data } = await supabase.auth.getUser();
+  const providers = (data.user?.app_metadata?.providers as string[] | undefined) ?? [];
+  return providers.includes('apple') || data.user?.app_metadata?.provider === 'apple';
+}
+
+/**
+ * Revokes Crezo's Sign in with Apple grant before account deletion. Apple
+ * needs a fresh authorization code, so this shows the Apple sheet once more;
+ * the apple-revoke Edge Function swaps the code for a token and revokes it.
+ *
+ * Resolves 'cancelled' if the user closed the sheet, 'revoked' on success and
+ * 'failed' if the server could not revoke. Deletion should go ahead on
+ * 'failed': the account must still be deletable when Apple is unreachable.
+ */
+export async function revokeAppleAccess(): Promise<'revoked' | 'cancelled' | 'failed'> {
+  const AppleAuthentication = appleAuth();
+  if (!AppleAuthentication) return 'failed';
+
+  let code: string | null = null;
+  try {
+    const credential = await AppleAuthentication.signInAsync({ requestedScopes: [] });
+    code = credential.authorizationCode;
+  } catch (e: unknown) {
+    if ((e as { code?: string }).code === 'ERR_REQUEST_CANCELED') return 'cancelled';
+    return 'failed';
+  }
+  if (!code) return 'failed';
+
+  const { error } = await supabase.functions.invoke('apple-revoke', {
+    body: { authorizationCode: code },
+  });
+  return error ? 'failed' : 'revoked';
+}
+
 /** Resolves false if the user cancelled; throws on any other failure. */
 export async function signInWithApple(): Promise<boolean> {
   const AppleAuthentication = appleAuth();

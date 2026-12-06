@@ -50,8 +50,12 @@ Guideline numbers refer to https://developer.apple.com/app-store/review/guidelin
 - [ ] Test on an iPhone and an iPad (reviewers often use an iPad; the app runs
       in iPhone compatibility mode).
 
-## Known gap
+## Sign in with Apple revocation
 
-- Sign in with Apple token revocation on account deletion (Apple asks apps to
-  call the Sign in with Apple REST API `/auth/revoke`). Needs a Sign in with
-  Apple key and a Supabase Edge Function. Not yet done.
+- [ ] Deleting an Apple account revokes Crezo's Sign in with Apple grant:
+      the app shows the Apple sheet once more, then the `apple-revoke` Edge
+      Function swaps the code for a token and calls Apple's `/auth/revoke`.
+      Closing the sheet stops the deletion; a server failure does not.
+- [ ] The Edge Function secrets APPLE_TEAM_ID, APPLE_CLIENT_ID, APPLE_KEY_ID
+      and APPLE_PRIVATE_KEY are set in Supabase. The .p8 key lives only on the
+      Mac and in Supabase, never in this repo.

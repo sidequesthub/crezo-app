@@ -10,6 +10,7 @@ import { supabase } from '@/lib/supabase';
 import { clearSession } from '@/lib/phoneAuth';
 import { clearCreatorCache } from '@/lib/contentSlots';
 import { fromISODate } from '@/lib/dates';
+import { isAppleUser, revokeAppleAccess } from '@/lib/appleSignIn';
 
 export default function PrivacyScreen() {
   const router = useRouter();
@@ -66,6 +67,14 @@ export default function PrivacyScreen() {
                 style: 'destructive',
                 onPress: async () => {
                   try {
+                    // Apple requires revoking the Sign in with Apple grant
+                    // when the account goes. The user confirms in the Apple
+                    // sheet; closing it stops the deletion. A server failure
+                    // does not: the account must stay deletable.
+                    if (await isAppleUser()) {
+                      const result = await revokeAppleAccess();
+                      if (result === 'cancelled') return;
+                    }
                     // Removes the creator row (cascading to every record) and
                     // the auth login itself — App Store 5.1.1(v) requires the
                     // account to go, not just its data.
