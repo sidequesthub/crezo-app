@@ -19,6 +19,9 @@ import { Type } from '@/constants/Typography';
 import { DateField } from '@/components/ui/DateField';
 import { DEAL_STATUS_ORDER, DEAL_STATUSES, type DealStatus } from '@/constants/deals';
 import { listBrands, type Brand, type DealInput } from '@/lib/deals';
+import { getMyMediaKit } from '@/lib/mediaKit';
+import { getProfile } from '@/lib/profile';
+import { RateCalculator, type RateContext } from '@/components/rates/RateCalculator';
 
 export interface DealFormValues extends DealInput {
   /** Free-typed brand name; resolved to a brand row on save. */
@@ -55,6 +58,8 @@ export function DealForm({
   const [notes, setNotes] = useState(initial.notes ?? '');
 
   const [brands, setBrands] = useState<Brand[]>([]);
+  const [calculatorOpen, setCalculatorOpen] = useState(false);
+  const [rateContext, setRateContext] = useState<RateContext>({ platforms: [], niche: '' });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -64,6 +69,22 @@ export function DealForm({
       .then(setBrands)
       .catch(() => setBrands([]));
   }, [creatorId]);
+
+  // The calculator prefills from the media kit's audience numbers and niche.
+  // Loaded up front: the calculator reads its context the moment it opens.
+  useEffect(() => {
+    Promise.all([getMyMediaKit(), getProfile()])
+      .then(([kit, profile]) => setRateContext({
+        platforms: kit?.draft.platforms ?? [],
+        niche: kit?.draft.niche || profile?.niche || '',
+      }))
+      // Without them the creator types the numbers in the calculator.
+      .catch(() => undefined);
+  }, []);
+
+  function openCalculator() {
+    setCalculatorOpen(true);
+  }
 
   async function handleSubmit() {
     if (!brandName.trim()) {
@@ -166,6 +187,12 @@ export function DealForm({
               style={styles.input}
               keyboardType="number-pad"
             />
+            <View style={styles.chipWrap}>
+              <Pressable onPress={openCalculator} style={styles.chip}>
+                <Ionicons name="calculator-outline" size={14} color={Colors.primary} />
+                <Text style={[styles.chipText, { color: Colors.primary }]}>Suggest a price</Text>
+              </Pressable>
+            </View>
           </Field>
 
           <Field label="Stage">
@@ -226,6 +253,16 @@ export function DealForm({
             </View>
           )}
         </ScrollView>
+
+        <RateCalculator
+          visible={calculatorOpen}
+          context={rateContext}
+          onUse={(amount) => {
+            setValue(String(amount));
+            setCalculatorOpen(false);
+          }}
+          onClose={() => setCalculatorOpen(false)}
+        />
 
         <View style={styles.footer}>
           <Pressable onPress={handleSubmit} disabled={saving} style={styles.submit}>

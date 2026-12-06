@@ -16,6 +16,8 @@ import {
 } from '@/lib/mediaKit';
 import { PLATFORMS, platformSpec, profileUrlFor, audienceLabel } from '@/constants/platforms';
 import { PlatformIcon } from '@/components/brand/PlatformIcon';
+import { RateCalculator, formatForLabel } from '@/components/rates/RateCalculator';
+import { formatINRFull } from '@/lib/format';
 
 export default function MediaKitScreen() {
   const [kit, setKit] = useState<MediaKit | null>(null);
@@ -26,6 +28,8 @@ export default function MediaKitScreen() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pickerFor, setPickerFor] = useState<string | null>(null);
+  /** Index of the rate row the calculator is pricing; null when closed. */
+  const [suggestFor, setSuggestFor] = useState<number | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -117,6 +121,10 @@ export default function MediaKitScreen() {
       const url = await uploadPhoto(asset.uri, asset.mimeType);
       patch({ photoUrl: url });
     });
+  }
+
+  function patchRate(index: number, next: Partial<MediaKitData['rates'][number]>) {
+    patch({ rates: data.rates.map((r, i) => (i === index ? { ...r, ...next } : r)) });
   }
 
   function patchPlatform(id: string, next: Partial<Platform>) {
@@ -306,6 +314,38 @@ export default function MediaKitScreen() {
         </Text>
       </Section>
 
+      <Section label="Rates">
+        {data.rates.map((r, i) => (
+          <View key={i} style={styles.platform}>
+            <View style={styles.platformHead}>
+              <Pressable style={styles.linkBtn} onPress={() => setSuggestFor(i)}>
+                <Ionicons name="calculator-outline" size={16} color={Colors.primary} />
+                <Text style={styles.linkBtnText}>Suggest a price</Text>
+              </Pressable>
+              <View style={{ flex: 1 }} />
+              <Pressable
+                onPress={() => patch({ rates: data.rates.filter((_, j) => j !== i) })}
+                hitSlop={10}
+                style={styles.remove}
+                accessibilityLabel="Remove rate"
+              >
+                <Ionicons name="close" size={16} color={Colors.onSurfaceVariant} />
+              </Pressable>
+            </View>
+            <LabelledInput label="What it's for" value={r.label}
+              onChangeText={(v) => patchRate(i, { label: v })} placeholder="1 Instagram Reel" />
+            <LabelledInput label="Price" value={r.price}
+              onChangeText={(v) => patchRate(i, { price: v })} placeholder="₹25,000" />
+          </View>
+        ))}
+        <ActionRow icon="add-circle-outline" label="Add a rate"
+          description={data.show.rates
+            ? 'Shown on your page.'
+            : 'Hidden from your page until you turn on Rates below.'}
+          onPress={() => patch({ rates: [...data.rates, { label: '', price: '' }] })}
+          tint={Colors.primary} />
+      </Section>
+
       <Section label="What to show">
         <ToggleRow icon="people-outline" label="Platforms" value={data.show.platforms}
           onValueChange={(v) => patch({ show: { ...data.show, platforms: v } })} />
@@ -335,6 +375,23 @@ export default function MediaKitScreen() {
           description="The link stops working until you publish again."
           onPress={() => run(async () => { await unpublish(kit.id); await load(); })} />
       )}
+
+      <RateCalculator
+        visible={suggestFor !== null}
+        context={{ platforms: data.platforms, niche: data.niche || data.tagline }}
+        initialFormatId={suggestFor !== null ? formatForLabel(data.rates[suggestFor]?.label ?? '')?.id : undefined}
+        onUse={(amount, format) => {
+          if (suggestFor !== null) {
+            const row = data.rates[suggestFor];
+            patchRate(suggestFor, {
+              price: `₹${formatINRFull(amount)}`,
+              label: row?.label.trim() ? row.label : `1 ${format.label}`,
+            });
+          }
+          setSuggestFor(null);
+        }}
+        onClose={() => setSuggestFor(null)}
+      />
 
       <Modal
         visible={pickerFor !== null}
